@@ -186,6 +186,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
         presence.set_typing(self.user_id, receiver_id, False)
         status = 'delivered' if receiver_online else 'sent'
+        receiver_role = 'player' if self.role == 'admin' else 'admin'
 
         await self.channel_layer.group_send(
             f'chat_{receiver_id}',
@@ -195,7 +196,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'image': '',
                 'sender_id': self.user_id,
                 'receiver_id': receiver_id,
-                'timestamp': msg_data['timestamp'],
+                'timestamp': msg_data[f'timestamp_{receiver_role}'],
                 'msg_id': msg_data['id'],
                 'is_delivered': receiver_online,
                 'is_read': False,
@@ -209,7 +210,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'image': '',
             'sender_id': self.user_id,
             'receiver_id': receiver_id,
-            'timestamp': msg_data['timestamp'],
+            'timestamp': msg_data[f'timestamp_{self.role}'],
             'msg_id': msg_data['id'],
             'is_delivered': receiver_online,
             'is_read': False,
@@ -336,7 +337,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
         result = db.messages.insert_one(msg_doc)
         return {
             'id': str(result.inserted_id),
-            'timestamp': now.strftime('%b %d, %I:%M %p'),
+            'timestamp_admin': presence.format_chat_timestamp(now, role='admin'),
+            'timestamp_player': presence.format_chat_timestamp(now, role='player'),
         }
 
     @database_sync_to_async

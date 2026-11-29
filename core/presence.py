@@ -2,7 +2,7 @@ import asyncio
 import logging
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -13,6 +13,27 @@ HIDDEN_DESKTOP_TIMEOUT = 35.0   # Desktop browser tab minimized/hidden
 EXIT_GRACE_SECONDS = 0.8        # Quick offline when user closes tab/browser
 NAV_GRACE_SECONDS = 4.0         # Smooth grace when clicking internal links
 TYPING_TIMEOUT = 5.0            # Auto-expire typing state
+
+NPT_OFFSET = timedelta(hours=5, minutes=45)
+
+
+def to_role_datetime(dt, role='player'):
+    """Convert a naive UTC datetime to Nepali time (UTC+5:45) for admin, or UTC for players."""
+    if not isinstance(dt, datetime):
+        return dt
+    if (role or '').lower() == 'admin':
+        return dt + NPT_OFFSET
+    return dt
+
+
+def format_chat_timestamp(dt, role='player', fmt='%b %d, %I:%M %p', strip_leading_zero=False):
+    """Format a UTC datetime for chat views: Nepali time for admin, UTC for players."""
+    if not isinstance(dt, datetime):
+        return str(dt) if dt is not None else ''
+    text = to_role_datetime(dt, role=role).strftime(fmt)
+    if strip_leading_zero:
+        text = text.lstrip('0')
+    return text
 
 _lock = threading.RLock()
 

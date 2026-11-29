@@ -485,7 +485,7 @@ def chat(request):
                         p['last_message'] = '📷 Photo'
                     else:
                         p['last_message'] = ''
-                    p['last_time'] = last_msg.get('timestamp')
+                    p['last_time'] = presence.to_role_datetime(last_msg.get('timestamp'), role='admin')
                 else:
                     p['last_message'] = ''
                     p['last_time'] = None
@@ -540,6 +540,7 @@ def chat(request):
                         normalize_doc(msg)
                         msg['image_url'] = normalize_message_image_url(msg.get('image'), msg.get('image_data'))
                         msg['status'] = _get_message_status(msg)
+                        msg['timestamp'] = presence.to_role_datetime(msg.get('timestamp'), role='admin')
                     # Mark as read & notify sender in real time
                     _mark_conversation_read_and_notify(db, target_pid, user_id)
 
@@ -635,7 +636,7 @@ def chat_messages(request, player_id):
             'message': msg.get('message', ''),
             'image': clean_img,
             'image_url': clean_img,
-            'timestamp': msg['timestamp'].strftime('%b %d, %I:%M %p') if isinstance(msg['timestamp'], datetime) else str(msg['timestamp']),
+            'timestamp': presence.format_chat_timestamp(msg.get('timestamp'), role=role),
             'is_read': bool(msg.get('is_read', False)),
             'is_delivered': bool(msg.get('is_delivered') or msg.get('is_read')),
             'status': status,
@@ -718,7 +719,10 @@ def chat_send(request):
     }
     result = db.messages.insert_one(msg_doc)
     msg_id = str(result.inserted_id)
-    formatted_time = now.strftime('%b %d, %I:%M %p')
+    sender_role = (request.session.get('role') or 'player').lower()
+    receiver_role = 'player' if sender_role == 'admin' else 'admin'
+    sender_time = presence.format_chat_timestamp(now, role=sender_role)
+    receiver_time = presence.format_chat_timestamp(now, role=receiver_role)
     clean_image_url = data_url if data_url else normalize_message_image_url(image_path)
     msg_status = 'delivered' if receiver_online else 'sent'
     sender_display_name = request.session.get('full_name') or request.session.get('username') or 'Club Member'
@@ -748,7 +752,7 @@ def chat_send(request):
                     'sender_id': user_id,
                     'sender_name': sender_display_name,
                     'receiver_id': receiver_id,
-                    'timestamp': formatted_time,
+                    'timestamp': receiver_time,
                     'msg_id': msg_id,
                     'is_delivered': receiver_online,
                     'is_read': False,
@@ -765,7 +769,7 @@ def chat_send(request):
                     'image_url': clean_image_url,
                     'sender_id': user_id,
                     'receiver_id': receiver_id,
-                    'timestamp': formatted_time,
+                    'timestamp': sender_time,
                     'msg_id': msg_id,
                     'temp_id': temp_id,
                     'is_delivered': receiver_online,
@@ -802,7 +806,7 @@ def chat_send(request):
             'message': message_text,
             'image': clean_image_url,
             'image_url': clean_image_url,
-            'timestamp': formatted_time,
+            'timestamp': sender_time,
             'is_delivered': receiver_online,
             'is_read': False,
             'status': msg_status,
@@ -911,7 +915,7 @@ def chat_sidebar_status(request):
                 snippet = '📷 Photo'
             ts = last_msg.get('timestamp')
             if isinstance(ts, datetime):
-                last_time = ts.strftime('%I:%M %p').lstrip('0')
+                last_time = presence.format_chat_timestamp(ts, role='admin', fmt='%I:%M %p', strip_leading_zero=True)
 
         items.append({
             'id': pid,

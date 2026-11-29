@@ -67,9 +67,22 @@ document.addEventListener('DOMContentLoaded', function () {
         return div.innerHTML;
     }
 
+    const currentUserRole = (
+        (typeof window.CHAT_USER_ROLE !== 'undefined' && window.CHAT_USER_ROLE) ||
+        (document.body ? document.body.dataset.userRole : '') ||
+        'player'
+    ).toLowerCase();
+
     function formatTimeNow() {
         const now = new Date();
-        return now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        // Admin sees Nepali Time (UTC+5:45); players see UTC
+        const offsetMs = currentUserRole === 'admin' ? ((5 * 60 + 45) * 60 * 1000) : 0;
+        const shifted = new Date(now.getTime() + offsetMs);
+        const hours24 = shifted.getUTCHours();
+        const minutes = String(shifted.getUTCMinutes()).padStart(2, '0');
+        const ampm = hours24 >= 12 ? 'PM' : 'AM';
+        const hours12 = hours24 % 12 || 12;
+        return hours12 + ':' + minutes + ' ' + ampm;
     }
 
     function scrollToBottom(smooth = false) {
