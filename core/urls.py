@@ -21,7 +21,9 @@ urlpatterns = [
     path('chat/', views.chat, name='chat'),
     path('chat/messages/<str:player_id>/', views.chat_messages, name='chat_messages'),
     path('chat/send/', views.chat_send, name='chat_send'),
+    path('chat/typing/', views.chat_typing, name='chat_typing'),
     path('chat/mark-read/<str:player_id>/', views.chat_mark_read, name='chat_mark_read'),
+    path('chat/sidebar-status/', views.chat_sidebar_status, name='chat_sidebar_status'),
     path('chat/unread-counts/', views.chat_unread_counts, name='chat_unread_counts'),
 
     # Support
@@ -44,9 +46,10 @@ urlpatterns = [
     # Password
     path('change-password/', views.change_password, name='change_password'),
 
-    # Web Push Notifications
+    # Web Push Notifications & Real-Time Presence
     path('sw.js', views.service_worker, name='service_worker'),
     path('api/save-subscription/', views.save_push_subscription, name='save_push_subscription'),
     path('api/unsubscribe-push/', views.unsubscribe_push, name='unsubscribe_push'),
     path('api/recent-notifications/', views.recent_notifications, name='recent_notifications'),
+    path('api/presence/beacon/', views.presence_beacon, name='presence_beacon'),
 ]

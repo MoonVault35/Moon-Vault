@@ -174,14 +174,19 @@ body.page-chat .page-header-row {
     height: 12px;
     border-radius: 50%;
     border: 2px solid #ffffff;
+    transition: background-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease;
 }
 
+.status-dot-online,
 .status-dot-active {
     background: #10b981;
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.2), 0 0 8px rgba(16, 185, 129, 0.6);
 }
 
+.status-dot-offline,
 .status-dot-inactive {
     background: #94a3b8;
+    box-shadow: none;
 }
 
 .chat-player-info {
@@ -225,6 +230,13 @@ body.page-chat .page-header-row {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    transition: color 0.2s ease;
+}
+
+.player-snippet.is-typing {
+    color: #0284c7;
+    font-weight: 600;
+    font-style: italic;
 }
 
 .chat-unread-badge {
@@ -296,10 +308,18 @@ body.page-chat .page-header-row {
     display: flex;
     align-items: center;
     gap: 12px;
+    flex: 1;
+    min-width: 0;
 }
 
 .chat-header-avatar-wrap {
     position: relative;
+    flex-shrink: 0;
+}
+
+.header-text-meta {
+    flex: 1;
+    min-width: 0;
 }
 
 .admin-avatar-shield {
@@ -320,12 +340,16 @@ body.page-chat .page-header-row {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
 }
 
 .header-name-row strong {
     font-size: 15px;
     font-weight: 700;
     color: var(--dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .player-id-pill {
@@ -336,6 +360,7 @@ body.page-chat .page-header-row {
     padding: 1px 8px;
     border-radius: 12px;
     border: 1px solid #bae6fd;
+    flex-shrink: 0;
 }
 
 .header-status {
@@ -345,6 +370,58 @@ body.page-chat .page-header-row {
     font-size: 12px;
     color: #64748b;
     margin-top: 2px;
+    min-width: 0;
+}
+
+.header-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: #94a3b8;
+    transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.header-status-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.header-status.is-online .header-status-dot {
+    background: #10b981;
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.65);
+}
+
+.header-status.is-online .header-status-text {
+    color: #059669;
+    font-weight: 600;
+}
+
+.header-status.is-offline .header-status-dot {
+    background: #94a3b8;
+    box-shadow: none;
+}
+
+.header-status.is-offline .header-status-text {
+    color: #64748b;
+}
+
+.header-status.is-typing .header-status-dot {
+    background: #0284c7;
+    box-shadow: 0 0 6px rgba(2, 132, 199, 0.65);
+    animation: typingPulseDot 1.1s infinite ease-in-out;
+}
+
+.header-status.is-typing .header-status-text {
+    color: #0284c7;
+    font-weight: 600;
+    font-style: italic;
+}
+
+@keyframes typingPulseDot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.3); opacity: 0.65; }
 }
 
 /* ─── Chat Messages Feed ──────────────────────────────────── */
@@ -519,7 +596,7 @@ body.page-chat .page-header-row {
 
 .meta-beside-image .chat-status-icon,
 .chat-bubble-image-only .chat-status-icon {
-    color: #10b981 !important; /* Emerald green double checkmarks like reference */
+    color: #94a3b8 !important;
     display: inline-flex !important;
     align-items: center !important;
 }
@@ -528,10 +605,20 @@ body.page-chat .page-header-row {
 .meta-beside-image .chat-status-icon svg,
 .chat-bubble-image-only .chat-status-icon i,
 .chat-bubble-image-only .chat-status-icon svg {
-    color: #10b981 !important;
-    stroke: #10b981 !important;
+    color: inherit !important;
+    stroke: currentColor !important;
     width: 15px !important;
     height: 15px !important;
+}
+
+.meta-beside-image .chat-status-icon.delivered,
+.chat-bubble-image-only .chat-status-icon.delivered {
+    color: #475569 !important;
+}
+
+.meta-beside-image .chat-status-icon.read,
+.chat-bubble-image-only .chat-status-icon.read {
+    color: #10b981 !important;
 }
 
 .chat-bubble.chat-bubble-has-image,
@@ -685,11 +772,117 @@ body.page-chat .page-header-row {
 .chat-status-icon {
     display: inline-flex;
     align-items: center;
-    color: rgba(255, 255, 255, 0.7);
+    color: rgba(255, 255, 255, 0.72);
+    transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.chat-status-icon.sending {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.chat-status-icon.sent {
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.chat-status-icon.delivered {
+    color: #ffffff;
 }
 
 .chat-status-icon.read {
-    color: #ffffff;
+    color: #86efac;
+    filter: drop-shadow(0 0 4px rgba(134, 239, 172, 0.45));
+}
+
+/* ─── Latest Sent Message Receipt Caption (Sent / Delivered / Seen) ─ */
+.chat-receipt-caption {
+    align-self: flex-end;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+    padding: 0 4px;
+    margin-top: -6px;
+    margin-bottom: 2px;
+    color: #64748b;
+    animation: messageFadeIn 0.2s ease;
+}
+
+.chat-receipt-caption.status-sending {
+    color: #94a3b8;
+}
+
+.chat-receipt-caption.status-sent {
+    color: #64748b;
+}
+
+.chat-receipt-caption.status-delivered {
+    color: #0284c7;
+}
+
+.chat-receipt-caption.status-seen {
+    color: #059669;
+}
+
+/* ─── Live Typing Indicator Bubble ────────────────────────── */
+.chat-typing-row {
+    display: flex;
+    align-self: flex-start;
+    max-width: 80%;
+    animation: messageFadeIn 0.2s ease;
+}
+
+.chat-typing-bubble {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #ffffff;
+    border: 1px solid #bae6fd;
+    border-radius: 18px;
+    border-bottom-left-radius: 4px;
+    padding: 9px 14px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.typing-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.typing-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #0ea5e9;
+    display: inline-block;
+    animation: typingBounce 1.3s infinite ease-in-out;
+}
+
+.typing-dots span:nth-child(2) {
+    animation-delay: 0.16s;
+}
+
+.typing-dots span:nth-child(3) {
+    animation-delay: 0.32s;
+}
+
+.typing-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #64748b;
+}
+
+@keyframes typingBounce {
+    0%, 60%, 100% {
+        transform: translateY(0);
+        opacity: 0.45;
+    }
+    30% {
+        transform: translateY(-4px);
+        opacity: 1;
+    }
 }
 
 /* ─── Empty Chat State ────────────────────────────────────── */
@@ -1103,19 +1296,27 @@ body.page-chat .page-header-row {
    Comprehensive Chat Responsiveness (Tablet, iPad, Mobile)
    ═══════════════════════════════════════════════════════════ */
 
-/* ─── Tablets & iPads (768px - 1024px) ────────────────────── */
+/* ─── Tablets & iPads (769px - 1024px) ────────────────────── */
 @media (max-width: 1024px) {
     .chat-container {
-        height: calc(100vh - var(--topbar-height) - 30px);
-        height: calc(100dvh - var(--topbar-height) - 26px);
+        height: calc(100vh - var(--topbar-height) - 36px);
+        height: calc(100dvh - var(--topbar-height) - 32px);
     }
 
     .chat-sidebar {
-        width: 290px;
+        width: clamp(250px, 32vw, 300px);
+    }
+
+    .chat-header {
+        padding: 12px 18px;
     }
 
     .chat-bubble {
         max-width: 80%;
+    }
+
+    .chat-typing-bubble {
+        padding: 8px 12px;
     }
 }
 
@@ -1407,6 +1608,21 @@ body.page-chat .page-header-row {
         width: 38px;
         height: 38px;
     }
+
+    .chat-typing-bubble {
+        padding: 7px 12px;
+        border-radius: 16px;
+        border-bottom-left-radius: 4px;
+    }
+
+    .typing-label {
+        font-size: 11.5px;
+    }
+
+    .chat-receipt-caption {
+        font-size: 10.5px;
+        margin-top: -5px;
+    }
 }
 
 /* ─── Small Screen Mobiles (< 380px) ──────────────────────── */
@@ -1445,10 +1661,14 @@ body.page-chat .page-header-row {
     }
 
     .chat-header {
-        padding: 8px 10px;
+        padding: 8px 10px !important;
     }
 
     .chat-header-info strong {
         font-size: 13px;
+    }
+
+    .header-status {
+        font-size: 10.5px;
     }
 }

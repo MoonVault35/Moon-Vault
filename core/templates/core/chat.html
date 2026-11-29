@@ -5,7 +5,7 @@
 {% block page_title %}Team Chat{% endblock %}
 {% block body_class %}page-chat{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'core/css/chat.css' %}?v=15.0">
+<link rel="stylesheet" href="{% static 'core/css/chat.css' %}?v=17.0">
 <style>
 /* ─── Modern Image Message UI (Matching Reference Dog Photo UI) ─── */
 .chat-bubble.chat-bubble-image-only,
@@ -105,7 +105,7 @@
 
 .meta-beside-image .chat-status-icon,
 .chat-bubble-image-only .chat-status-icon {
-    color: #10b981 !important; /* Emerald green double checkmarks like reference */
+    color: #94a3b8 !important;
     display: inline-flex !important;
     align-items: center !important;
 }
@@ -114,10 +114,20 @@
 .meta-beside-image .chat-status-icon svg,
 .chat-bubble-image-only .chat-status-icon i,
 .chat-bubble-image-only .chat-status-icon svg {
-    color: #10b981 !important;
-    stroke: #10b981 !important;
+    color: inherit !important;
+    stroke: currentColor !important;
     width: 15px !important;
     height: 15px !important;
+}
+
+.meta-beside-image .chat-status-icon.delivered,
+.chat-bubble-image-only .chat-status-icon.delivered {
+    color: #475569 !important;
+}
+
+.meta-beside-image .chat-status-icon.read,
+.chat-bubble-image-only .chat-status-icon.read {
+    color: #10b981 !important;
 }
 
 @media (max-width: 768px) {
@@ -159,7 +169,7 @@
         <div class="chat-sidebar-header">
             <div class="chat-sidebar-title-row">
                 <h3>Messages</h3>
-                <span class="chat-online-count">{{ players|length }} Player{{ players|length|pluralize }}</span>
+                <span class="chat-online-count" id="chat-online-count" data-total="{{ players|length }}">{{ online_count|default:0 }} Online</span>
             </div>
             <div class="chat-sidebar-search">
                 <i data-lucide="search" class="search-icon"></i>
@@ -181,20 +191,25 @@
                     {% else %}
                     <div class="avatar-placeholder-sm">{{ player.full_name|first }}</div>
                     {% endif %}
-                    <span class="online-dot status-dot-{{ player.status|default:'active' }}"></span>
+                    <span class="online-dot {% if player.is_online %}status-dot-online{% else %}status-dot-offline{% endif %}"
+                          data-presence-dot="{{ player.id }}"
+                          title="{% if player.is_online %}Active now{% else %}Offline{% endif %}"></span>
                 </div>
                 <div class="chat-player-info">
                     <div class="player-info-top">
                         <strong class="player-name">{{ player.full_name }}</strong>
                         {% if player.last_time %}
                         <span class="player-last-time">{{ player.last_time|date:"g:i A" }}</span>
+                        {% else %}
+                        <span class="player-last-time" style="display:none;"></span>
                         {% endif %}
                     </div>
                     <div class="player-info-bottom">
-                        <small class="player-snippet">{{ player.last_message|default:"No messages yet"|truncatechars:32 }}</small>
-                        {% if player.unread > 0 %}
-                        <span class="chat-unread-badge">{{ player.unread }}</span>
-                        {% endif %}
+                        <small class="player-snippet {% if player.is_typing %}is-typing{% endif %}"
+                               data-last-snippet="{{ player.last_message|default:'No messages yet'|truncatechars:32 }}">
+                            {% if player.is_typing %}typing...{% else %}{{ player.last_message|default:"No messages yet"|truncatechars:32 }}{% endif %}
+                        </small>
+                        <span class="chat-unread-badge" {% if not player.unread or player.unread == 0 %}style="display:none;"{% endif %}>{{ player.unread|default:0 }}</span>
                     </div>
                 </div>
             </a>
@@ -222,16 +237,23 @@
                     {% else %}
                     <div class="avatar-sm avatar-placeholder">{{ active_player.full_name|first }}</div>
                     {% endif %}
-                    <span class="online-dot status-dot-{{ active_player.status|default:'active' }}"></span>
+                    <span class="online-dot {% if active_player.is_online %}status-dot-online{% else %}status-dot-offline{% endif %}"
+                          id="header-presence-dot"
+                          data-presence-dot="{{ active_player.id }}"></span>
                 </div>
-                <div>
+                <div class="header-text-meta">
                     <div class="header-name-row">
                         <strong>{{ active_player.full_name }}</strong>
                         <span class="player-id-pill">{{ active_player.player_id }}</span>
                     </div>
-                    <small class="header-status">
-                        <i data-lucide="circle" style="width:8px;height:8px;fill:#10b981;color:#10b981;"></i>
-                        Active • Direct Chat
+                    <small class="header-status {% if active_player.is_typing %}is-typing{% elif active_player.is_online %}is-online{% else %}is-offline{% endif %}"
+                           id="header-presence-status"
+                           data-user-id="{{ active_player.id }}"
+                           data-online="{{ active_player.is_online|yesno:'true,false' }}"
+                           data-last-seen="{{ active_player.last_seen_iso|default:'' }}"
+                           data-subtitle="Direct Chat">
+                        <span class="header-status-dot"></span>
+                        <span class="header-status-text">{% if active_player.is_typing %}typing...{% elif active_player.is_online %}Active now{% else %}Offline{% endif %}</span>
                     </small>
                 </div>
             </div>
@@ -244,7 +266,9 @@
             </div>
 
             {% for msg in chat_messages %}
-            <div class="chat-bubble {% if msg.sender_id == user_id %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}{% if msg.image and not msg.message %} chat-bubble-image-only{% elif msg.image and msg.message %} chat-bubble-has-image{% endif %}">
+            <div class="chat-bubble {% if msg.sender_id == user_id %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}{% if msg.image and not msg.message %} chat-bubble-image-only{% elif msg.image and msg.message %} chat-bubble-has-image{% endif %}"
+                 data-msg-id="{{ msg.id }}"
+                 data-status="{{ msg.status|default:'sent' }}">
                 {% if msg.image %}
                 {% if msg.sender_id != user_id %}
                 <span class="chat-sender-name">{{ active_player.full_name }}</span>
@@ -262,8 +286,10 @@
                 <div class="chat-bubble-meta{% if msg.image and not msg.message %} meta-beside-image{% endif %}">
                     <span class="chat-time">{{ msg.timestamp|date:"g:i A" }}</span>
                     {% if msg.sender_id == user_id %}
-                    <span class="chat-status-icon {% if msg.is_read %}read{% endif %}">
-                        {% if msg.is_read %}
+                    <span class="chat-status-icon {% if msg.status == 'seen' %}read{% elif msg.status == 'delivered' %}delivered{% else %}sent{% endif %}"
+                          data-status="{{ msg.status|default:'sent' }}"
+                          title="{% if msg.status == 'seen' %}Seen{% elif msg.status == 'delivered' %}Delivered{% else %}Sent{% endif %}">
+                        {% if msg.status == 'seen' or msg.status == 'delivered' %}
                         <i data-lucide="check-check" style="width:14px;height:14px;"></i>
                         {% else %}
                         <i data-lucide="check" style="width:14px;height:14px;"></i>
@@ -283,6 +309,14 @@
                 <p>Send a message or share an image with {{ active_player.full_name }}.</p>
             </div>
             {% endif %}
+
+            <!-- Live Typing Indicator Bubble -->
+            <div class="chat-typing-row" id="chat-typing-indicator" {% if not active_player.is_typing %}style="display:none;"{% endif %} aria-live="polite">
+                <div class="chat-typing-bubble">
+                    <span class="typing-dots"><span></span><span></span><span></span></span>
+                    <span class="typing-label">{{ active_player.full_name }} is typing...</span>
+                </div>
+            </div>
         </div>
 
         <!-- Attachment Staging Tray -->
@@ -343,16 +377,23 @@
                     <div class="avatar-sm admin-avatar-shield">
                         <i data-lucide="shield"></i>
                     </div>
-                    <span class="online-dot status-dot-active"></span>
+                    <span class="online-dot {% if admin_online %}status-dot-online{% else %}status-dot-offline{% endif %}"
+                          id="header-presence-dot"
+                          data-presence-dot="{{ admin_id }}"></span>
                 </div>
-                <div>
+                <div class="header-text-meta">
                     <div class="header-name-row">
                         <strong>MoonVault FC Official Support</strong>
                         <span class="role-badge role-admin" style="font-size:11px;padding:2px 8px;">Admin</span>
                     </div>
-                    <small class="header-status">
-                        <i data-lucide="circle" style="width:8px;height:8px;fill:#10b981;color:#10b981;"></i>
-                        Official Club Desk • Typically replies immediately
+                    <small class="header-status {% if admin_typing %}is-typing{% elif admin_online %}is-online{% else %}is-offline{% endif %}"
+                           id="header-presence-status"
+                           data-user-id="{{ admin_id }}"
+                           data-online="{{ admin_online|yesno:'true,false' }}"
+                           data-last-seen="{{ admin_last_seen_iso|default:'' }}"
+                           data-subtitle="Official Club Desk">
+                        <span class="header-status-dot"></span>
+                        <span class="header-status-text">{% if admin_typing %}typing...{% elif admin_online %}Active now{% else %}Offline{% endif %}</span>
                     </small>
                 </div>
             </div>
@@ -365,7 +406,9 @@
             </div>
 
             {% for msg in chat_messages %}
-            <div class="chat-bubble {% if msg.sender_id == user_id %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}{% if msg.image and not msg.message %} chat-bubble-image-only{% elif msg.image and msg.message %} chat-bubble-has-image{% endif %}">
+            <div class="chat-bubble {% if msg.sender_id == user_id %}chat-bubble-sent{% else %}chat-bubble-received{% endif %}{% if msg.image and not msg.message %} chat-bubble-image-only{% elif msg.image and msg.message %} chat-bubble-has-image{% endif %}"
+                 data-msg-id="{{ msg.id }}"
+                 data-status="{{ msg.status|default:'sent' }}">
                 {% if msg.image %}
                 {% if msg.sender_id != user_id %}
                 <span class="chat-sender-name">MoonVault Support</span>
@@ -383,8 +426,10 @@
                 <div class="chat-bubble-meta{% if msg.image and not msg.message %} meta-beside-image{% endif %}">
                     <span class="chat-time">{{ msg.timestamp|date:"g:i A" }}</span>
                     {% if msg.sender_id == user_id %}
-                    <span class="chat-status-icon {% if msg.is_read %}read{% endif %}">
-                        {% if msg.is_read %}
+                    <span class="chat-status-icon {% if msg.status == 'seen' %}read{% elif msg.status == 'delivered' %}delivered{% else %}sent{% endif %}"
+                          data-status="{{ msg.status|default:'sent' }}"
+                          title="{% if msg.status == 'seen' %}Seen{% elif msg.status == 'delivered' %}Delivered{% else %}Sent{% endif %}">
+                        {% if msg.status == 'seen' or msg.status == 'delivered' %}
                         <i data-lucide="check-check" style="width:14px;height:14px;"></i>
                         {% else %}
                         <i data-lucide="check" style="width:14px;height:14px;"></i>
@@ -404,6 +449,14 @@
                 <p>Have questions, need schedule details, or want to send a payment proof? Send a message below!</p>
             </div>
             {% endif %}
+
+            <!-- Live Typing Indicator Bubble -->
+            <div class="chat-typing-row" id="chat-typing-indicator" {% if not admin_typing %}style="display:none;"{% endif %} aria-live="polite">
+                <div class="chat-typing-bubble">
+                    <span class="typing-dots"><span></span><span></span><span></span></span>
+                    <span class="typing-label">MoonVault Support is typing...</span>
+                </div>
+            </div>
         </div>
 
         <!-- Attachment Staging Tray -->
@@ -468,11 +521,13 @@
 
 {% block extra_js %}
 <script>
+    window.CHAT_USER_ID = "{{ user_id|default:''|escapejs }}";
+    window.CHAT_USER_ROLE = "{{ user_role|default:''|escapejs }}";
     {% if is_admin and active_player %}
     window.CHAT_OTHER_NAME = "{{ active_player.full_name|escapejs }}";
     {% else %}
     window.CHAT_OTHER_NAME = "MoonVault Support";
     {% endif %}
 </script>
-<script src="{% static 'core/js/chat.js' %}?v=15.0"></script>
+<script src="{% static 'core/js/chat.js' %}?v=18.0"></script>
 {% endblock %}

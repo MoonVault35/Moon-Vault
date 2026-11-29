@@ -14,6 +14,67 @@ from .decorators import login_required_custom, admin_required
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 from .media_storage import save_media_file, delete_media_file
+from . import presence
+
+
+def _get_message_status(msg):
+    """Return canonical message receipt status: 'seen', 'delivered', or 'sent'."""
+    if msg.get('is_read'):
+        return 'seen'
+    if msg.get('is_delivered'):
+        return 'delivered'
+    return 'sent'
+
+
+def _mark_conversation_read_and_notify(db, sender_id, receiver_id):
+    """
+    Mark all unread messages from sender_id -> receiver_id as read/seen,
+    and broadcast real-time read receipt to sender + unread sync to receiver's tabs.
+    """
+    if not sender_id or not receiver_id:
+        return []
+
+    unread_docs = list(db.messages.find(
+        {'sender_id': sender_id, 'receiver_id': receiver_id, 'is_read': False},
+        {'_id': 1}
+    ))
+    if not unread_docs:
+        return []
+
+    now = datetime.utcnow()
+    oid_list = [d['_id'] for d in unread_docs]
+    db.messages.update_many(
+        {'_id': {'$in': oid_list}},
+        {'$set': {'is_read': True, 'is_delivered': True, 'read_at': now}}
+    )
+    db.messages.update_many(
+        {'_id': {'$in': oid_list}, 'delivered_at': None},
+        {'$set': {'delivered_at': now}}
+    )
+    read_ids = [str(oid) for oid in oid_list]
+
+    try:
+        channel_layer = get_channel_layer()
+        if channel_layer:
+            async_to_sync(channel_layer.group_send)(
+                f'chat_{sender_id}',
+                {
+                    'type': 'chat_read',
+                    'reader_id': receiver_id,
+                    'message_ids': read_ids,
+                }
+            )
+            async_to_sync(channel_layer.group_send)(
+                f'chat_{receiver_id}',
+                {
+                    'type': 'unread_sync',
+                    'sender_id': sender_id,
+                }
+            )
+    except Exception:
+        pass
+
+    return read_ids
 
 
 # ─── Public Views ──────────────────────────────────────────
@@ -104,6 +165,20 @@ def login_view(request):
 
 
 def logout_view(request):
+    user_id = request.session.get('user_id')
+    role = request.session.get('role')
+    if user_id:
+        was_online, known_role, last_seen_dt = presence.force_offline(user_id)
+        effective_role = role or known_role
+        if was_online:
+            try:
+                channel_layer = get_channel_layer()
+                if channel_layer:
+                    async_to_sync(presence.broadcast_presence_change)(
+                        channel_layer, user_id, effective_role, False, last_seen_dt
+                    )
+            except Exception:
+                pass
     request.session.flush()
     messages.success(request, 'You have been logged out.')
     return redirect('landing')
@@ -372,25 +447,34 @@ def chat(request):
         db = get_db()
         role = request.session.get('role')
         user_id = request.session.get('user_id')
+        presence.sweep_stale_connections()
 
         if role == 'admin':
             # Get all players for sidebar
             players = list(db.players.find({}, {
                 'full_name': 1, 'username': 1, 'profile_picture': 1, 'status': 1, 'player_id': 1
             }).sort('full_name', 1))
+            player_ids = [str(p['_id']) for p in players]
+            last_seen_map = presence.get_last_seen_map(player_ids)
+
             for p in players:
                 normalize_doc(p)
+                pid = str(p['id'])
+                p['is_online'] = presence.is_user_online(pid)
+                p['last_seen_iso'] = '' if p['is_online'] else last_seen_map.get(pid, '')
+                p['is_typing'] = presence.is_typing(pid, user_id)
+
                 # Unread count for each player
                 p['unread'] = db.messages.count_documents({
-                    'sender_id': str(p['id']),
+                    'sender_id': pid,
                     'receiver_id': user_id,
                     'is_read': False
                 })
                 # Last message
                 last_msg = db.messages.find_one(
                     {'$or': [
-                        {'sender_id': str(p['id']), 'receiver_id': user_id},
-                        {'sender_id': user_id, 'receiver_id': str(p['id'])}
+                        {'sender_id': pid, 'receiver_id': user_id},
+                        {'sender_id': user_id, 'receiver_id': pid}
                     ]},
                     sort=[('timestamp', -1)]
                 )
@@ -419,6 +503,7 @@ def chat(request):
                 return datetime.min
 
             players.sort(key=get_player_sort_time, reverse=True)
+            online_count = sum(1 for p in players if p.get('is_online'))
 
             active_player_id = request.GET.get('player')
             active_player = None
@@ -441,6 +526,10 @@ def chat(request):
                 if active_player:
                     normalize_doc(active_player)
                     target_pid = str(active_player.get('id', active_player.get('_id', active_player_id)))
+                    active_player['is_online'] = presence.is_user_online(target_pid)
+                    active_player['last_seen_iso'] = '' if active_player['is_online'] else last_seen_map.get(target_pid, '')
+                    active_player['is_typing'] = presence.is_typing(target_pid, user_id)
+
                     chat_messages = list(db.messages.find({
                         '$or': [
                             {'sender_id': user_id, 'receiver_id': target_pid},
@@ -450,14 +539,13 @@ def chat(request):
                     for msg in chat_messages:
                         normalize_doc(msg)
                         msg['image_url'] = normalize_message_image_url(msg.get('image'), msg.get('image_data'))
-                    # Mark as read
-                    db.messages.update_many(
-                        {'sender_id': target_pid, 'receiver_id': user_id, 'is_read': False},
-                        {'$set': {'is_read': True}}
-                    )
+                        msg['status'] = _get_message_status(msg)
+                    # Mark as read & notify sender in real time
+                    _mark_conversation_read_and_notify(db, target_pid, user_id)
 
             return render(request, 'core/chat.html', {
                 'players': players,
+                'online_count': online_count,
                 'active_player': active_player,
                 'chat_messages': chat_messages,
             })
@@ -466,9 +554,16 @@ def chat(request):
             # Player view - chat with admin only
             admin = db.admin.find_one()
             admin_id = str(admin['_id']) if admin else None
+            admin_online = presence.is_user_online(admin_id) if admin_id else False
+            admin_last_seen_iso = ''
+            admin_typing = False
 
             chat_messages = []
             if admin_id:
+                if not admin_online:
+                    admin_last_seen_iso = presence.get_last_seen_map([admin_id]).get(admin_id, '')
+                admin_typing = presence.is_typing(admin_id, user_id)
+
                 chat_messages = list(db.messages.find({
                     '$or': [
                         {'sender_id': user_id, 'receiver_id': admin_id},
@@ -478,14 +573,15 @@ def chat(request):
                 for msg in chat_messages:
                     normalize_doc(msg)
                     msg['image_url'] = normalize_message_image_url(msg.get('image'), msg.get('image_data'))
-                # Mark admin messages as read
-                db.messages.update_many(
-                    {'sender_id': admin_id, 'receiver_id': user_id, 'is_read': False},
-                    {'$set': {'is_read': True}}
-                )
+                    msg['status'] = _get_message_status(msg)
+                # Mark admin messages as read & notify admin in real time
+                _mark_conversation_read_and_notify(db, admin_id, user_id)
 
             return render(request, 'core/chat.html', {
                 'admin_id': admin_id,
+                'admin_online': admin_online,
+                'admin_last_seen_iso': admin_last_seen_iso,
+                'admin_typing': admin_typing,
                 'chat_messages': chat_messages,
             })
     except Exception as exc:
@@ -493,15 +589,19 @@ def chat(request):
         logging.getLogger(__name__).exception("Error in chat view: %s", exc)
         return render(request, 'core/chat.html', {
             'players': [],
+            'online_count': 0,
             'active_player': None,
             'chat_messages': [],
             'admin_id': None,
+            'admin_online': False,
+            'admin_last_seen_iso': '',
+            'admin_typing': False,
         })
 
 
 @login_required_custom
 def chat_messages(request, player_id):
-    """API: Get messages between current user and player_id."""
+    """API: Get messages, status, and live partner presence/typing state."""
     db = get_db()
     user_id = request.session.get('user_id')
     role = request.session.get('role')
@@ -526,7 +626,8 @@ def chat_messages(request, player_id):
     for msg in msgs:
         raw_img = msg.get('image', '')
         img_data = msg.get('image_data', '')
-        clean_img = normalize_message_image_url(raw_img, img_data)
+        clean_img = normalize_message_image_url(raw_img) if raw_img else normalize_message_image_url('', img_data)
+        status = _get_message_status(msg)
         result.append({
             'id': str(msg['_id']),
             'sender_id': msg['sender_id'],
@@ -535,11 +636,23 @@ def chat_messages(request, player_id):
             'image': clean_img,
             'image_url': clean_img,
             'timestamp': msg['timestamp'].strftime('%b %d, %I:%M %p') if isinstance(msg['timestamp'], datetime) else str(msg['timestamp']),
-            'is_read': msg.get('is_read', False),
+            'is_read': bool(msg.get('is_read', False)),
+            'is_delivered': bool(msg.get('is_delivered') or msg.get('is_read')),
+            'status': status,
             'is_mine': msg['sender_id'] == user_id,
         })
 
-    return JsonResponse({'messages': result})
+    presence.sweep_stale_connections()
+    other_online = presence.is_user_online(other_id)
+    other_last_seen_iso = '' if other_online else presence.get_last_seen_map([other_id]).get(other_id, '')
+    other_typing = presence.is_typing(other_id, user_id)
+
+    return JsonResponse({
+        'messages': result,
+        'other_online': other_online,
+        'other_last_seen_iso': other_last_seen_iso,
+        'other_typing': other_typing,
+    })
 
 
 @login_required_custom
@@ -554,9 +667,11 @@ def chat_send(request):
         data = json.loads(request.body)
         message_text = data.get('message', '').strip()
         receiver_id = data.get('receiver_id', '').strip()
+        temp_id = str(data.get('temp_id', '')).strip()
     else:
         message_text = request.POST.get('message', '').strip()
         receiver_id = request.POST.get('receiver_id', '').strip()
+        temp_id = str(request.POST.get('temp_id', '')).strip()
 
     has_image = 'image' in request.FILES
     if (not message_text and not has_image) or not receiver_id:
@@ -583,6 +698,11 @@ def chat_send(request):
         rel_path = f"chat_images/{filename}"
         image_path, data_url = save_media_file(rel_path, pic.read(), pic.content_type)
 
+    # Stop typing state immediately on message send
+    presence.sweep_stale_connections()
+    presence.set_typing(user_id, receiver_id, False)
+    receiver_online = presence.is_user_online(receiver_id)
+
     now = datetime.utcnow()
     msg_doc = {
         'sender_id': user_id,
@@ -591,17 +711,32 @@ def chat_send(request):
         'image': image_path,
         'image_data': data_url,
         'timestamp': now,
+        'is_delivered': receiver_online,
+        'delivered_at': now if receiver_online else None,
         'is_read': False,
+        'read_at': None,
     }
     result = db.messages.insert_one(msg_doc)
     msg_id = str(result.inserted_id)
     formatted_time = now.strftime('%b %d, %I:%M %p')
     clean_image_url = data_url if data_url else normalize_message_image_url(image_path)
+    msg_status = 'delivered' if receiver_online else 'sent'
+    sender_display_name = request.session.get('full_name') or request.session.get('username') or 'Club Member'
 
     # Real-time WebSocket broadcast via Channels
     try:
         channel_layer = get_channel_layer()
         if channel_layer:
+            # Clear typing state on receiver first
+            async_to_sync(channel_layer.group_send)(
+                f'chat_{receiver_id}',
+                {
+                    'type': 'chat_typing',
+                    'sender_id': user_id,
+                    'receiver_id': receiver_id,
+                    'is_typing': False,
+                }
+            )
             # Deliver to receiver's group
             async_to_sync(channel_layer.group_send)(
                 f'chat_{receiver_id}',
@@ -611,9 +746,13 @@ def chat_send(request):
                     'image': clean_image_url,
                     'image_url': clean_image_url,
                     'sender_id': user_id,
+                    'sender_name': sender_display_name,
                     'receiver_id': receiver_id,
                     'timestamp': formatted_time,
                     'msg_id': msg_id,
+                    'is_delivered': receiver_online,
+                    'is_read': False,
+                    'status': msg_status,
                 }
             )
             # Deliver to sender's other tabs
@@ -628,15 +767,18 @@ def chat_send(request):
                     'receiver_id': receiver_id,
                     'timestamp': formatted_time,
                     'msg_id': msg_id,
+                    'temp_id': temp_id,
+                    'is_delivered': receiver_online,
+                    'is_read': False,
+                    'status': msg_status,
                 }
             )
-    except Exception as e:
+    except Exception:
         pass
 
     # Send Web Push notification to receiver's phone / desktop
     try:
         from .notifications import send_web_push
-        sender_display_name = request.session.get('full_name') or request.session.get('username') or 'Club Member'
         chat_target_url = '/chat/' if role == 'player' else f"/chat/?player={user_id}"
         push_body = message_text if message_text else "📷 Sent a photo attachment"
         send_web_push(
@@ -647,20 +789,23 @@ def chat_send(request):
             image=clean_image_url if clean_image_url else None,
             tag=f"chat-{user_id}"
         )
-    except Exception as e:
+    except Exception:
         pass
 
     return JsonResponse({
         'success': True,
         'message': {
             'id': msg_id,
+            'temp_id': temp_id,
             'sender_id': user_id,
             'receiver_id': receiver_id,
             'message': message_text,
             'image': clean_image_url,
             'image_url': clean_image_url,
             'timestamp': formatted_time,
+            'is_delivered': receiver_online,
             'is_read': False,
+            'status': msg_status,
             'is_mine': True,
         }
     })
@@ -669,14 +814,178 @@ def chat_send(request):
 @login_required_custom
 @require_POST
 def chat_mark_read(request, player_id):
-    """Mark messages from player_id as read."""
+    """Mark messages from player_id as read and notify sender in real time."""
     db = get_db()
     user_id = request.session.get('user_id')
-    db.messages.update_many(
-        {'sender_id': player_id, 'receiver_id': user_id, 'is_read': False},
-        {'$set': {'is_read': True}}
-    )
+    _mark_conversation_read_and_notify(db, player_id, user_id)
     return JsonResponse({'success': True})
+
+
+@login_required_custom
+@require_POST
+def chat_typing(request):
+    """HTTP fallback API for typing indicator when WebSocket is unavailable."""
+    user_id = request.session.get('user_id')
+    try:
+        if request.content_type == 'application/json':
+            payload = json.loads(request.body.decode('utf-8'))
+        else:
+            payload = request.POST
+    except Exception:
+        payload = request.POST
+
+    receiver_id = str(payload.get('receiver_id', '')).strip()
+    raw_typing = payload.get('is_typing', False)
+    is_typing = raw_typing is True or str(raw_typing).lower() in ('true', '1', 'yes')
+
+    if not user_id or not receiver_id or receiver_id == str(user_id):
+        return JsonResponse({'ok': False}, status=400)
+
+    presence.set_typing(user_id, receiver_id, is_typing)
+
+    try:
+        channel_layer = get_channel_layer()
+        if channel_layer:
+            async_to_sync(channel_layer.group_send)(
+                f'chat_{receiver_id}',
+                {
+                    'type': 'chat_typing',
+                    'sender_id': str(user_id),
+                    'receiver_id': receiver_id,
+                    'is_typing': is_typing,
+                }
+            )
+    except Exception:
+        pass
+
+    return JsonResponse({'ok': True})
+
+
+@login_required_custom
+def chat_sidebar_status(request):
+    """API: Live status snapshot (online/offline, typing, unread, last message) for Admin sidebar."""
+    db = get_db()
+    user_id = request.session.get('user_id')
+    role = request.session.get('role')
+    presence.sweep_stale_connections()
+
+    if role != 'admin':
+        admin = db.admin.find_one({}, {'_id': 1})
+        aid = str(admin['_id']) if admin else ''
+        online = presence.is_user_online(aid) if aid else False
+        return JsonResponse({
+            'admin_id': aid,
+            'admin_online': online,
+            'admin_last_seen_iso': '' if online or not aid else presence.get_last_seen_map([aid]).get(aid, ''),
+            'admin_typing': presence.is_typing(aid, user_id) if aid else False,
+        })
+
+    players = list(db.players.find({}, {'_id': 1}))
+    player_ids = [str(p['_id']) for p in players]
+    last_seen_map = presence.get_last_seen_map(player_ids)
+
+    items = []
+    online_count = 0
+    for pid in player_ids:
+        is_on = presence.is_user_online(pid)
+        if is_on:
+            online_count += 1
+        unread = db.messages.count_documents({
+            'sender_id': pid,
+            'receiver_id': user_id,
+            'is_read': False,
+        })
+        last_msg = db.messages.find_one(
+            {'$or': [
+                {'sender_id': pid, 'receiver_id': user_id},
+                {'sender_id': user_id, 'receiver_id': pid},
+            ]},
+            sort=[('timestamp', -1)]
+        )
+        snippet = ''
+        last_time = ''
+        if last_msg:
+            if last_msg.get('message'):
+                snippet = last_msg['message'][:32]
+            elif last_msg.get('image') or last_msg.get('image_data'):
+                snippet = '📷 Photo'
+            ts = last_msg.get('timestamp')
+            if isinstance(ts, datetime):
+                last_time = ts.strftime('%I:%M %p').lstrip('0')
+
+        items.append({
+            'id': pid,
+            'is_online': is_on,
+            'last_seen_iso': '' if is_on else last_seen_map.get(pid, ''),
+            'is_typing': presence.is_typing(pid, user_id),
+            'unread': unread,
+            'last_message': snippet,
+            'last_time': last_time,
+        })
+
+    return JsonResponse({
+        'players': items,
+        'online_count': online_count,
+    })
+
+
+@login_required_custom
+@require_POST
+def presence_beacon(request):
+    """API: Handle pagehide / exit / heartbeat / visibility beacons."""
+    user_id = request.session.get('user_id')
+    role = (request.session.get('role') or 'player').lower()
+    action = ''
+    client_id = ''
+    visible = True
+    is_mobile = False
+
+    if request.content_type == 'application/json':
+        try:
+            payload = json.loads(request.body.decode('utf-8'))
+            action = str(payload.get('action', '')).strip()
+            client_id = str(payload.get('client_id', '')).strip()
+            visible = bool(payload.get('visible', True))
+            is_mobile = bool(payload.get('is_mobile', False))
+        except Exception:
+            pass
+    else:
+        action = str(request.POST.get('action', '')).strip()
+        client_id = str(request.POST.get('client_id', '')).strip()
+        visible = str(request.POST.get('visible', '1')).lower() in ('1', 'true', 'yes')
+        is_mobile = str(request.POST.get('is_mobile', '0')).lower() in ('1', 'true', 'yes')
+
+    if user_id and action in ('leaving', 'leaving_exit', 'leaving_nav'):
+        mode = 'nav' if action == 'leaving_nav' else 'exit'
+        presence.unregister_client(user_id, client_id=client_id, mode=mode)
+    elif user_id and action == 'heartbeat':
+        became_online = presence.heartbeat(
+            user_id, role, client_id, visible=visible, is_mobile=is_mobile
+        )
+        if became_online:
+            try:
+                channel_layer = get_channel_layer()
+                if channel_layer:
+                    async_to_sync(presence.broadcast_presence_change)(
+                        channel_layer, user_id, role, True
+                    )
+            except Exception:
+                pass
+    elif user_id and action == 'visibility':
+        became_online = presence.set_visibility(
+            user_id, role, client_id, visible=visible, is_mobile=is_mobile
+        )
+        if became_online:
+            try:
+                channel_layer = get_channel_layer()
+                if channel_layer:
+                    async_to_sync(presence.broadcast_presence_change)(
+                        channel_layer, user_id, role, True
+                    )
+            except Exception:
+                pass
+
+    return JsonResponse({'ok': True})
 
 
 @login_required_custom

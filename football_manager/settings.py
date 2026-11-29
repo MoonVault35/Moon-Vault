@@ -48,6 +48,7 @@ MIDDLEWARE = [
 if importlib.util.find_spec('whitenoise') is not None:
     MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
     STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
+    WHITENOISE_USE_FINDERS = DEBUG or not (BASE_DIR / 'staticfiles').exists()
 
 ROOT_URLCONF = 'football_manager.urls'
 
