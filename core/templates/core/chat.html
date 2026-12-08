@@ -174,8 +174,7 @@
         <div class="chat-sidebar-header">
             <div class="chat-sidebar-title-row">
                 <h3>Messages</h3>
-                <span class="chat-online-count" id="chat-online-count" data-total="{{ players|length }}">{{
-                    online_count|default:0 }} Online</span>
+                <span class="chat-online-count" id="chat-online-count" data-total="{{ players|length }}">{{ online_count|default:0 }} Online</span>
             </div>
             <div class="chat-sidebar-search">
                 <i data-lucide="search" class="search-icon"></i>
@@ -216,11 +215,9 @@
                     <div class="player-info-bottom">
                         <small class="player-snippet {% if player.is_typing %}is-typing{% endif %}"
                             data-last-snippet="{{ player.last_message|default:'No messages yet'|truncatechars:32 }}">
-                            {% if player.is_typing %}typing...{% else %}{{ player.last_message|default:"No messages
-                            yet"|truncatechars:32 }}{% endif %}
+                            {% if player.is_typing %}typing...{% else %}{{ player.last_message|default:"No messages yet"|truncatechars:32 }}{% endif %}
                         </small>
-                        <span class="chat-unread-badge" {% if not player.unread or player.unread==0
-                            %}style="display:none;" {% endif %}>{{ player.unread|default:0 }}</span>
+                        <span class="chat-unread-badge" {% if not player.unread or player.unread == 0 %}style="display:none;"{% endif %}>{{ player.unread|default:0 }}</span>
                     </div>
                 </div>
             </a>
@@ -264,8 +261,7 @@
                         data-online="{{ active_player.is_online|yesno:'true,false' }}"
                         data-last-seen="{{ active_player.last_seen_iso|default:'' }}" data-subtitle="Direct Chat">
                         <span class="header-status-dot"></span>
-                        <span class="header-status-text">{% if active_player.is_typing %}typing...{% elif
-                            active_player.is_online %}Active now{% else %}Offline{% endif %}</span>
+                        <span class="header-status-text">{% if active_player.is_typing %}typing...{% elif active_player.is_online %}Active now{% else %}Offline{% endif %}</span>
                     </small>
                 </div>
             </div>
@@ -326,8 +322,7 @@
             {% endif %}
 
             <!-- Live Typing Indicator Bubble -->
-            <div class="chat-typing-row" id="chat-typing-indicator" {% if not active_player.is_typing
-                %}style="display:none;" {% endif %} aria-live="polite">
+            <div class="chat-typing-row" id="chat-typing-indicator" {% if not active_player.is_typing %}style="display:none;"{% endif %} aria-live="polite">
                 <div class="chat-typing-bubble">
                     <span class="typing-dots"><span></span><span></span><span></span></span>
                     <span class="typing-label">{{ active_player.full_name }} is typing...</span>
@@ -474,8 +469,7 @@
             {% endif %}
 
             <!-- Live Typing Indicator Bubble -->
-            <div class="chat-typing-row" id="chat-typing-indicator" {% if not admin_typing %}style="display:none;" {%
-                endif %} aria-live="polite">
+            <div class="chat-typing-row" id="chat-typing-indicator" {% if not admin_typing %}style="display:none;"{% endif %} aria-live="polite">
                 <div class="chat-typing-bubble">
                     <span class="typing-dots"><span></span><span></span><span></span></span>
                     <span class="typing-label">MoonVault Support is typing...</span>
