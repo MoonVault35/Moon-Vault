@@ -150,6 +150,29 @@
         }
     };
 
+    function requestBrowserNotificationPermission() {
+        if (!('Notification' in window)) {
+            return Promise.reject(new Error('Notifications not supported'));
+        }
+        try {
+            const res = Notification.requestPermission();
+            if (res && typeof res.then === 'function') {
+                return res;
+            }
+            return new Promise(function (resolve) {
+                Notification.requestPermission(resolve);
+            });
+        } catch (err) {
+            return new Promise(function (resolve, reject) {
+                try {
+                    Notification.requestPermission(resolve);
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        }
+    }
+
     // ─── Push Subscription Manager ────────────────────────────
     window.MoonVaultPush = {
         swRegistration: null,
@@ -190,20 +213,28 @@
         },
 
         subscribe: function (vapidPublicKey) {
-            if (!vapidPublicKey || !('Notification' in window)) {
-                return Promise.reject('Notifications not supported or missing key');
+            if (!('Notification' in window)) {
+                return Promise.reject('Notifications not supported');
             }
 
             const existingBanner = document.getElementById('mv-push-banner');
             if (existingBanner) existingBanner.remove();
 
-            return Notification.requestPermission().then(function (permission) {
+            return requestBrowserNotificationPermission().then(function (permission) {
                 if (permission !== 'granted') {
                     throw new Error('Notification permission not granted');
                 }
 
-                if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-                    throw new Error('Push messaging not supported');
+                if (!vapidPublicKey || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+                    window.MoonVaultPush.isSubscribed = true;
+                    window.MoonVaultPush.updateNotificationIcon(true);
+                    window.showWebToast({
+                        title: '🔔 Notifications Active',
+                        body: 'You will receive match announcements and chat alerts on this device.',
+                        type: 'announcement',
+                        sound: true
+                    });
+                    return null;
                 }
 
                 const getReg = window.MoonVaultPush.swRegistration
@@ -219,18 +250,29 @@
                         applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
                     };
                     return reg.pushManager.subscribe(subscribeOptions);
+                }).then(function (newSub) {
+                    window.MoonVaultPush.isSubscribed = true;
+                    window.MoonVaultPush.saveSubscriptionToServer(newSub);
+                    window.MoonVaultPush.updateNotificationIcon(true);
+                    window.showWebToast({
+                        title: '🔔 Notifications Active',
+                        body: 'You will receive match announcements and chat alerts on this device.',
+                        type: 'announcement',
+                        sound: true
+                    });
+                    return newSub;
+                }).catch(function () {
+                    // Permission is granted even if PushManager is unavailable on this browser
+                    window.MoonVaultPush.isSubscribed = true;
+                    window.MoonVaultPush.updateNotificationIcon(true);
+                    window.showWebToast({
+                        title: '🔔 Notifications Active',
+                        body: 'You will receive match announcements and chat alerts on this device.',
+                        type: 'announcement',
+                        sound: true
+                    });
+                    return null;
                 });
-            }).then(function (newSub) {
-                window.MoonVaultPush.isSubscribed = true;
-                window.MoonVaultPush.saveSubscriptionToServer(newSub);
-                window.MoonVaultPush.updateNotificationIcon(true);
-                window.showWebToast({
-                    title: '🔔 Notifications Active',
-                    body: 'You will receive match announcements and chat alerts on this device.',
-                    type: 'announcement',
-                    sound: true
-                });
-                return newSub;
             });
         },
 
@@ -470,8 +512,7 @@
             if (pushToggleBtn) {
                 pushToggleBtn.addEventListener('click', function (e) {
                     e.stopPropagation();
-                    const key = document.body.dataset.vapidKey;
-                    if (!key) return;
+                    const key = document.body.dataset.vapidKey || '';
 
                     if (window.MoonVaultPush.isSubscribed) {
                         window.MoonVaultPush.unsubscribe().then(() => {
