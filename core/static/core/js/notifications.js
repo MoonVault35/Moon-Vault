@@ -190,19 +190,36 @@
         },
 
         subscribe: function (vapidPublicKey) {
-            if (!this.swRegistration || !vapidPublicKey) return Promise.reject('Missing registration or key');
+            if (!vapidPublicKey || !('Notification' in window)) {
+                return Promise.reject('Notifications not supported or missing key');
+            }
+
+            const existingBanner = document.getElementById('mv-push-banner');
+            if (existingBanner) existingBanner.remove();
 
             return Notification.requestPermission().then(function (permission) {
                 if (permission !== 'granted') {
-                    throw new Error('Notification permission denied');
+                    throw new Error('Notification permission not granted');
                 }
 
-                const subscribeOptions = {
-                    userVisibleOnly: true,
-                    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
-                };
+                if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+                    throw new Error('Push messaging not supported');
+                }
 
-                return window.MoonVaultPush.swRegistration.pushManager.subscribe(subscribeOptions);
+                const getReg = window.MoonVaultPush.swRegistration
+                    ? Promise.resolve(window.MoonVaultPush.swRegistration)
+                    : navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function (reg) {
+                        window.MoonVaultPush.swRegistration = reg;
+                        return reg;
+                    });
+
+                return getReg.then(function (reg) {
+                    const subscribeOptions = {
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+                    };
+                    return reg.pushManager.subscribe(subscribeOptions);
+                });
             }).then(function (newSub) {
                 window.MoonVaultPush.isSubscribed = true;
                 window.MoonVaultPush.saveSubscriptionToServer(newSub);
@@ -429,6 +446,15 @@
                     dropdown.style.display = 'block';
                     bellToggle.setAttribute('aria-expanded', 'true');
                     loadRecentNotifications();
+
+                    if (
+                        vapidKey &&
+                        'Notification' in window &&
+                        Notification.permission === 'default' &&
+                        !window.MoonVaultPush.isSubscribed
+                    ) {
+                        window.MoonVaultPush.subscribe(vapidKey).catch(() => {});
+                    }
                 }
             });
 
@@ -457,7 +483,11 @@
                         });
                     } else {
                         window.MoonVaultPush.subscribe(key).catch(() => {
-                            alert('Please allow notification permissions in your browser address bar settings.');
+                            window.showWebToast({
+                                title: '🔕 Phone Alerts Not Enabled',
+                                body: 'Notification permission was not granted on this device.',
+                                sound: false
+                            });
                         });
                     }
                 });
