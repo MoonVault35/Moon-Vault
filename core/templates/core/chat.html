@@ -5,7 +5,7 @@
 {% block page_title %}Team Chat{% endblock %}
 {% block body_class %}page-chat{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'core/css/chat.css' %}?v=18.0">
+<link rel="stylesheet" href="{% static 'core/css/chat.css' %}?v=19.0">
 <style>
     /* ─── Modern Image Message UI (Matching Reference Dog Photo UI) ─── */
     .chat-bubble.chat-bubble-image-only,
@@ -546,6 +546,10 @@
     hidden></div>
 <script>
     (function () {
+        var cm = document.getElementById('chat-messages');
+        if (cm) {
+            cm.scrollTop = cm.scrollHeight;
+        }
         var cfg = document.getElementById('chat-page-config');
         if (cfg) {
             window.CHAT_USER_ID = cfg.dataset.userId || '';
