@@ -67,6 +67,70 @@ document.addEventListener('DOMContentLoaded', function () {
         return div.innerHTML;
     }
 
+    function linkifyMessage(text) {
+        if (!text) return '';
+        const str = String(text);
+        const urlRegex = /(https?:\/\/[^\s<>"{}|\\^`]+|www\.[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+[^\s<>"{}|\\^`]*)/gi;
+        const trailingPunct = /[.,!?;:'"]/;
+        const parts = [];
+        let lastIdx = 0;
+        let match;
+
+        while ((match = urlRegex.exec(str)) !== null) {
+            const start = match.index;
+            let rawUrl = match[0];
+            const prevChar = start > 0 ? str[start - 1] : '';
+
+            if (/^www\./i.test(rawUrl)) {
+                if (prevChar && /[a-zA-Z0-9_@.-]/.test(prevChar)) {
+                    continue;
+                }
+            } else if (prevChar && /[a-zA-Z0-9_]/.test(prevChar)) {
+                continue;
+            }
+
+            // Trim trailing sentence punctuation while preserving balanced parentheses/brackets
+            while (rawUrl.length > 0) {
+                const lastCh = rawUrl[rawUrl.length - 1];
+                if (trailingPunct.test(lastCh)) {
+                    rawUrl = rawUrl.slice(0, -1);
+                } else if (lastCh === ')' && (rawUrl.split(')').length - 1) > (rawUrl.split('(').length - 1)) {
+                    rawUrl = rawUrl.slice(0, -1);
+                } else if (lastCh === ']' && (rawUrl.split(']').length - 1) > (rawUrl.split('[').length - 1)) {
+                    rawUrl = rawUrl.slice(0, -1);
+                } else {
+                    break;
+                }
+            }
+
+            if (!rawUrl || /^(https?:\/\/|www\.)$/i.test(rawUrl)) {
+                continue;
+            }
+
+            const href = /^https?:\/\//i.test(rawUrl) ? rawUrl : 'https://' + rawUrl;
+            if (!/^https?:\/\/[a-zA-Z0-9.-]/i.test(href)) {
+                continue;
+            }
+
+            if (start > lastIdx) {
+                parts.push(escapeHtml(str.slice(lastIdx, start)));
+            }
+
+            parts.push(
+                '<a href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" class="chat-link">' +
+                escapeHtml(rawUrl) +
+                '</a>'
+            );
+            lastIdx = start + rawUrl.length;
+        }
+
+        if (lastIdx < str.length) {
+            parts.push(escapeHtml(str.slice(lastIdx)));
+        }
+
+        return parts.join('');
+    }
+
     const currentUserRole = (
         (typeof window.CHAT_USER_ROLE !== 'undefined' && window.CHAT_USER_ROLE) ||
         (document.body ? document.body.dataset.userRole : '') ||
@@ -725,7 +789,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         if (hasText) {
-            innerHtml += '<p class="chat-bubble-text">' + escapeHtml(message) + '</p>';
+            innerHtml += '<p class="chat-bubble-text">' + linkifyMessage(message) + '</p>';
         }
 
         innerHtml += '<div class="chat-bubble-meta ' + (isImageOnly ? 'meta-beside-image' : '') + '">';

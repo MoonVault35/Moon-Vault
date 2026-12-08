@@ -748,6 +748,31 @@ body.page-chat .page-header-row {
     word-break: break-word;
 }
 
+.chat-bubble-text a.chat-link {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-weight: 500;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.chat-bubble-sent .chat-bubble-text a.chat-link {
+    color: #ffffff;
+}
+
+.chat-bubble-sent .chat-bubble-text a.chat-link:hover {
+    color: #e0f2fe;
+}
+
+.chat-bubble-received .chat-bubble-text a.chat-link {
+    color: #0284c7;
+}
+
+.chat-bubble-received .chat-bubble-text a.chat-link:hover {
+    color: #0369a1;
+}
+
 .chat-bubble-meta {
     display: flex;
     align-items: center;
