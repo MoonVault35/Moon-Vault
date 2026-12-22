@@ -19,58 +19,98 @@
 
         <div class="support-contacts">
             {% if support.facebook_page_url %}
-            <a href="{{ support.facebook_page_url }}" target="_blank" rel="noopener" class="support-item">
-                <div class="support-item-icon support-item-facebook">
-                    <i data-lucide="globe"></i>
-                </div>
-                <div class="support-item-info">
-                    <strong>Facebook Page</strong>
-                    <small>Visit our official Facebook page</small>
-                </div>
-                <i data-lucide="external-link" style="width:16px;height:16px;"></i>
-            </a>
+            <div class="support-item-row" style="display:flex;align-items:center;gap:10px;">
+                <a href="{{ support.facebook_page_url }}" target="_blank" rel="noopener" class="support-item" style="flex:1;min-width:0;">
+                    <div class="support-item-icon support-item-facebook">
+                        <i data-lucide="globe"></i>
+                    </div>
+                    <div class="support-item-info">
+                        <strong>Facebook Page</strong>
+                        <small>Visit our official Facebook page</small>
+                    </div>
+                    <i data-lucide="external-link" style="width:16px;height:16px;"></i>
+                </a>
+                {% if is_admin %}
+                <form method="post" action="{% url 'support_delete_item' 'facebook_page_url' %}" onsubmit="return confirm('Delete Facebook Page from support?');" style="flex-shrink:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-danger" title="Delete Facebook Page">
+                        <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
             {% endif %}
 
             {% if support.messenger_url %}
-            <a href="{{ support.messenger_url }}" target="_blank" rel="noopener" class="support-item">
-                <div class="support-item-icon support-item-messenger">
-                    <i data-lucide="message-circle"></i>
-                </div>
-                <div class="support-item-info">
-                    <strong>Messenger</strong>
-                    <small>Chat with us on Messenger</small>
-                </div>
-                <i data-lucide="external-link" style="width:16px;height:16px;"></i>
-            </a>
+            <div class="support-item-row" style="display:flex;align-items:center;gap:10px;">
+                <a href="{{ support.messenger_url }}" target="_blank" rel="noopener" class="support-item" style="flex:1;min-width:0;">
+                    <div class="support-item-icon support-item-messenger">
+                        <i data-lucide="message-circle"></i>
+                    </div>
+                    <div class="support-item-info">
+                        <strong>Messenger</strong>
+                        <small>Chat with us on Messenger</small>
+                    </div>
+                    <i data-lucide="external-link" style="width:16px;height:16px;"></i>
+                </a>
+                {% if is_admin %}
+                <form method="post" action="{% url 'support_delete_item' 'messenger_url' %}" onsubmit="return confirm('Delete Messenger from support?');" style="flex-shrink:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-danger" title="Delete Messenger">
+                        <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
             {% endif %}
 
             {% if support.contact_number %}
-            <a href="tel:{{ support.contact_number }}" class="support-item">
-                <div class="support-item-icon support-item-phone">
-                    <i data-lucide="phone"></i>
-                </div>
-                <div class="support-item-info">
-                    <strong>Contact Number</strong>
-                    <small>{{ support.contact_number }}</small>
-                </div>
-                <i data-lucide="phone-call" style="width:16px;height:16px;"></i>
-            </a>
+            <div class="support-item-row" style="display:flex;align-items:center;gap:10px;">
+                <a href="tel:{{ support.contact_number }}" class="support-item" style="flex:1;min-width:0;">
+                    <div class="support-item-icon support-item-phone">
+                        <i data-lucide="phone"></i>
+                    </div>
+                    <div class="support-item-info">
+                        <strong>Contact Number</strong>
+                        <small>{{ support.contact_number }}</small>
+                    </div>
+                    <i data-lucide="phone-call" style="width:16px;height:16px;"></i>
+                </a>
+                {% if is_admin %}
+                <form method="post" action="{% url 'support_delete_item' 'contact_number' %}" onsubmit="return confirm('Delete Contact Number from support?');" style="flex-shrink:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-danger" title="Delete Contact Number">
+                        <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
             {% endif %}
 
             {% if support.alternative_number %}
-            <a href="tel:{{ support.alternative_number }}" class="support-item">
-                <div class="support-item-icon support-item-phone">
-                    <i data-lucide="phone"></i>
-                </div>
-                <div class="support-item-info">
-                    <strong>Alternative Number</strong>
-                    <small>{{ support.alternative_number }}</small>
-                </div>
-                <i data-lucide="phone-call" style="width:16px;height:16px;"></i>
-            </a>
+            <div class="support-item-row" style="display:flex;align-items:center;gap:10px;">
+                <a href="tel:{{ support.alternative_number }}" class="support-item" style="flex:1;min-width:0;">
+                    <div class="support-item-icon support-item-phone">
+                        <i data-lucide="phone"></i>
+                    </div>
+                    <div class="support-item-info">
+                        <strong>Alternative Number</strong>
+                        <small>{{ support.alternative_number }}</small>
+                    </div>
+                    <i data-lucide="phone-call" style="width:16px;height:16px;"></i>
+                </a>
+                {% if is_admin %}
+                <form method="post" action="{% url 'support_delete_item' 'alternative_number' %}" onsubmit="return confirm('Delete Alternative Number from support?');" style="flex-shrink:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-danger" title="Delete Alternative Number">
+                        <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
             {% endif %}
 
-            {% if not support or not support.facebook_page_url and not support.messenger_url and not support.contact_number %}
+            {% if not support or not support.facebook_page_url and not support.messenger_url and not support.contact_number and not support.alternative_number %}
             <div class="empty-state-large">
                 <i data-lucide="info" style="width:40px;height:40px;"></i>
                 <p>No contact information available yet.</p>

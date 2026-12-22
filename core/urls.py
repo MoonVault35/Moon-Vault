@@ -29,6 +29,7 @@ urlpatterns = [
     # Support
     path('support/', views.support, name='support'),
     path('support/edit/', views.support_edit, name='support_edit'),
+    path('support/delete/<str:field_name>/', views.support_delete_item, name='support_delete_item'),
 
     # Announcements
     path('announcements/', views.announcements_list, name='announcements'),

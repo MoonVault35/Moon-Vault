@@ -32,14 +32,15 @@
                 {% else %}
                 <div class="player-card-avatar avatar-placeholder-md">{{ player.full_name|first }}</div>
                 {% endif %}
-                <span class="status-dot status-dot-{{ player.status }}"></span>
+                <span class="status-dot status-dot-{{ player.activity_status|default:'inactive' }}"
+                      title="{% if player.activity_status == 'active' %}Active within last 24 hours{% else %}Inactive for 24+ hours{% endif %}"></span>
             </div>
             <div class="player-card-body">
                 <h3>{{ player.full_name }}</h3>
                 <p class="player-card-id" style="font-size:13px;font-weight:600;color:var(--primary);margin-top:4px;">{{ player.player_id }}</p>
                 <div style="margin-top:8px;">
-                    <span class="status-badge status-{{ player.status|default:'active' }}">
-                        {{ player.status|default:'active'|title }}
+                    <span class="status-badge status-{{ player.activity_status|default:'inactive' }}">
+                        {{ player.activity_status|default:'inactive'|title }}
                     </span>
                 </div>
             </div>

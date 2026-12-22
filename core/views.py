@@ -1,6 +1,6 @@
 import os
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from bson import ObjectId
 from django.shortcuts import render, redirect
 from django.http import JsonResponse, HttpResponse
@@ -282,8 +282,29 @@ def players_list(request):
         query = {}
 
     players = list(db.players.find(query).sort('created_at', -1))
+    presence.sweep_stale_connections()
+    player_ids = [str(p['_id']) for p in players]
+    last_seen_map = presence.get_last_seen_map(player_ids)
+    active_cutoff = datetime.utcnow() - timedelta(hours=24)
+
     for p in players:
         normalize_doc(p)
+        pid = p['id']
+        is_online = presence.is_user_online(pid)
+        last_seen_iso = last_seen_map.get(pid, '')
+        last_seen_dt = None
+        if last_seen_iso:
+            try:
+                last_seen_dt = datetime.strptime(last_seen_iso, '%Y-%m-%dT%H:%M:%SZ')
+            except ValueError:
+                last_seen_dt = None
+
+        is_recently_active = is_online or (last_seen_dt is not None and last_seen_dt >= active_cutoff)
+        if p.get('status', 'active') == 'active' and is_recently_active:
+            p['activity_status'] = 'active'
+        else:
+            p['activity_status'] = 'inactive'
+
         # Resolve tags
         tag_ids = p.get('tags', [])
         p['tag_list'] = []
@@ -1061,6 +1082,28 @@ def support_edit(request):
     if support_info:
         normalize_doc(support_info)
     return render(request, 'core/support_edit.html', {'support': support_info})
+
+
+@admin_required
+@require_POST
+def support_delete_item(request, field_name):
+    """Delete a single support contact channel without affecting the others."""
+    allowed_fields = {
+        'facebook_page_url': 'Facebook Page',
+        'messenger_url': 'Messenger',
+        'contact_number': 'Contact Number',
+        'alternative_number': 'Alternative Number',
+    }
+    if field_name not in allowed_fields:
+        messages.error(request, 'Invalid support option.')
+        return redirect('support')
+
+    db = get_db()
+    support_info = db.support_contacts.find_one()
+    if support_info:
+        db.support_contacts.update_one({'_id': support_info['_id']}, {'$set': {field_name: ''}})
+        messages.success(request, f'{allowed_fields[field_name]} removed from support.')
+    return redirect('support')
 
 
 # ─── Payment Methods (previously Tags) ──────────────────────

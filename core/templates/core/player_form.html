@@ -4,6 +4,48 @@
 {% block title %}{% if is_edit %}Edit Player{% else %}Add Player{% endif %} - MoonVault FC{% endblock %}
 {% block page_title %}{% if is_edit %}Edit Player{% else %}Add New Player{% endif %}{% endblock %}
 
+{% block extra_css %}
+<style>
+.password-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+.password-input-wrap input {
+    padding-right: 46px !important;
+}
+.password-toggle-btn {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+    padding: 0;
+    z-index: 5;
+}
+.password-toggle-btn:hover {
+    color: #0284c7;
+    background: #f1f5f9;
+}
+.password-toggle-btn i,
+.password-toggle-btn svg {
+    width: 18px;
+    height: 18px;
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="form-page">
     <div class="form-card form-card-narrow">
@@ -37,10 +79,16 @@
                     <i data-lucide="lock" style="width:16px;height:16px;"></i>
                     {% if is_edit %}New Password (leave blank to keep current){% else %}Password *{% endif %}
                 </label>
-                <input type="password" id="password" name="password"
-                       {% if not is_edit %}required{% endif %}
-                       placeholder="{% if is_edit %}Leave blank to keep current password{% else %}Minimum 6 characters{% endif %}"
-                       minlength="6">
+                <div class="password-input-wrap">
+                    <input type="password" id="password" name="password"
+                           {% if not is_edit %}required{% endif %}
+                           placeholder="{% if is_edit %}Leave blank to keep current password{% else %}Minimum 6 characters{% endif %}"
+                           minlength="6">
+                    <button type="button" class="password-toggle-btn" id="password-toggle-btn"
+                            title="Show or hide password" aria-label="Toggle password visibility">
+                        <i data-lucide="eye"></i>
+                    </button>
+                </div>
             </div>
 
             <div class="form-group">
@@ -87,4 +135,23 @@
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const passInput = document.getElementById('password');
+    const passToggle = document.getElementById('password-toggle-btn');
+    if (passInput && passToggle) {
+        passToggle.addEventListener('click', function () {
+            const isPass = passInput.type === 'password';
+            passInput.type = isPass ? 'text' : 'password';
+            passToggle.innerHTML = isPass ? '<i data-lucide="eye-off"></i>' : '<i data-lucide="eye"></i>';
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        });
+    }
+});
+</script>
 {% endblock %}
