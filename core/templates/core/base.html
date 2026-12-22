@@ -78,6 +78,13 @@
                         <i data-lucide="headphones"></i>
                         <span>Support</span>
                     </a>
+                    {% if is_admin %}
+                    <a href="{% url 'change_password' %}"
+                        class="top-nav-item {% if request.resolver_match.url_name == 'change_password' %}active{% endif %}">
+                        <i data-lucide="key-round"></i>
+                        <span>Change Password</span>
+                    </a>
+                    {% endif %}
                 </nav>
 
                 <!-- Right: Notifications, User Pill & Logout -->
@@ -195,6 +202,13 @@
                     <i data-lucide="headphones"></i>
                     <span>Support</span>
                 </a>
+                {% if is_admin %}
+                <a href="{% url 'change_password' %}"
+                    class="sidebar-link {% if request.resolver_match.url_name == 'change_password' %}active{% endif %}">
+                    <i data-lucide="key-round"></i>
+                    <span>Change Password</span>
+                </a>
+                {% endif %}
             </nav>
 
             <div class="sidebar-footer">
