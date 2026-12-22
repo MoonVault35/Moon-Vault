@@ -1357,54 +1357,9 @@ def announcement_delete(request, announcement_id):
 
 # ─── Change Password (Disabled) ────────────────────────────
 
-@admin_required
+@login_required_custom
 def change_password(request):
-    """Admin-only view to update admin login username and/or password in place."""
-    db = get_db()
-    admin = db.admin.find_one()
-    if not admin:
-        messages.error(request, 'Admin account not found.')
-        return redirect('home')
-
-    current_username = admin.get('username', '')
-
-    if request.method == 'POST':
-        current_password = request.POST.get('current_password', '')
-        new_username = request.POST.get('username', '').strip()
-        new_password = request.POST.get('new_password', '')
-        confirm_password = request.POST.get('confirm_password', '')
-
-        if not current_password or not check_password(current_password, admin.get('password_hash', '')):
-            messages.error(request, 'Current password is incorrect.')
-            return render(request, 'core/change_password.html', {'current_username': new_username or current_username})
-
-        if len(new_username) < 3:
-            messages.error(request, 'Admin username must be at least 3 characters.')
-            return render(request, 'core/change_password.html', {'current_username': new_username})
-
-        if new_password:
-            if len(new_password) < 6:
-                messages.error(request, 'New password must be at least 6 characters.')
-                return render(request, 'core/change_password.html', {'current_username': new_username})
-            if new_password != confirm_password:
-                messages.error(request, 'New password and confirmation do not match.')
-                return render(request, 'core/change_password.html', {'current_username': new_username})
-        elif new_username == current_username:
-            messages.error(request, 'Enter a new password or a new username to update.')
-            return render(request, 'core/change_password.html', {'current_username': new_username})
-
-        update_fields = {'username': new_username}
-        if new_password:
-            update_fields['password_hash'] = make_password(new_password)
-
-        db.admin.update_one({'_id': admin['_id']}, {'$set': update_fields})
-        request.session['username'] = new_username
-        request.session.modified = True
-
-        messages.success(request, 'Admin login credentials updated successfully.')
-        return redirect('change_password')
-
-    return render(request, 'core/change_password.html', {'current_username': current_username})
+    return redirect('home')
 
 
 # ─── Web Push & Service Worker Views ───────────────────────
