@@ -22,6 +22,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
         self.user_id = str(self.user_id)
         self.role = (self.role or 'player').lower()
+        if self.role == 'admin':
+            sess_version = session.get('admin_session_version', 1)
+            is_valid = await self._check_admin_session_version(sess_version)
+            if not is_valid:
+                await self.close()
+                return
         self._leaving_mode = 'exit'
 
         # Parse client_id, visibility, and mobile hint from query string
@@ -297,6 +303,22 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'is_online': bool(event.get('is_online', False)),
             'last_seen_iso': event.get('last_seen_iso', ''),
         }))
+
+    async def force_logout(self, event):
+        await self.send(text_data=json.dumps({'type': 'force_logout'}))
+        await self.close()
+
+    @database_sync_to_async
+    def _check_admin_session_version(self, sess_version):
+        from .db import get_db
+        try:
+            db = get_db()
+            admin = db.admin.find_one({}, {'session_version': 1})
+            if not admin:
+                return False
+            return sess_version == admin.get('session_version', 1)
+        except Exception:
+            return True
 
     async def unread_sync(self, event):
         await self.send(text_data=json.dumps({

@@ -286,6 +286,11 @@
                     return;
                 }
 
+                if (data.type === 'force_logout') {
+                    window.location.href = '/login/';
+                    return;
+                }
+
                 if (data.type === 'presence_snapshot' && data.users) {
                     api.presenceMap = Object.assign({}, api.presenceMap, data.users);
                 } else if (data.type === 'presence_update' && data.user_id) {

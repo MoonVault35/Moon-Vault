@@ -1,5 +1,6 @@
 import os
 import json
+import secrets
 from datetime import datetime
 from bson import ObjectId
 from django.shortcuts import render, redirect
@@ -10,7 +11,7 @@ from django.views.decorators.http import require_POST
 from django.conf import settings
 from pymongo.errors import PyMongoError
 from .db import get_db, generate_player_id
-from .decorators import login_required_custom, admin_required
+from .decorators import login_required_custom, admin_required, is_admin_session_valid
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 from .media_storage import save_media_file, delete_media_file
@@ -113,7 +114,10 @@ def landing(request):
 
 def login_view(request):
     if 'user_id' in request.session:
-        return redirect('home')
+        if not is_admin_session_valid(request):
+            request.session.flush()
+        else:
+            return redirect('home')
 
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
@@ -133,6 +137,7 @@ def login_view(request):
                 request.session['role'] = 'admin'
                 request.session['username'] = username
                 request.session['full_name'] = 'Administrator'
+                request.session['admin_session_version'] = admin.get('session_version', 1)
                 request.session.set_expiry(settings.SESSION_COOKIE_AGE)
                 request.session.modified = True
                 return redirect('home')
@@ -1357,9 +1362,71 @@ def announcement_delete(request, announcement_id):
 
 # ─── Change Password (Disabled) ────────────────────────────
 
-@login_required_custom
+@admin_required
 def change_password(request):
-    return redirect('home')
+    """Admin-only view to update admin login credentials and log out all admin devices."""
+    db = get_db()
+    admin = db.admin.find_one()
+    if not admin:
+        messages.error(request, 'Admin account not found.')
+        return redirect('home')
+
+    current_username = admin.get('username', '')
+
+    if request.method == 'POST':
+        current_password = request.POST.get('current_password', '')
+        new_username = request.POST.get('username', '').strip()
+        new_password = request.POST.get('new_password', '')
+        confirm_password = request.POST.get('confirm_password', '')
+
+        if not current_password or not check_password(current_password, admin.get('password_hash', '')):
+            messages.error(request, 'Current password is incorrect.')
+            return render(request, 'core/change_password.html', {'current_username': new_username or current_username})
+
+        if len(new_username) < 3:
+            messages.error(request, 'Admin username must be at least 3 characters.')
+            return render(request, 'core/change_password.html', {'current_username': new_username})
+
+        if not new_password:
+            messages.error(request, 'Please enter a new password.')
+            return render(request, 'core/change_password.html', {'current_username': new_username})
+
+        if len(new_password) < 6:
+            messages.error(request, 'New password must be at least 6 characters.')
+            return render(request, 'core/change_password.html', {'current_username': new_username})
+
+        if new_password != confirm_password:
+            messages.error(request, 'New password and confirmation do not match.')
+            return render(request, 'core/change_password.html', {'current_username': new_username})
+
+        new_session_version = secrets.token_hex(8)
+        db.admin.update_one(
+            {'_id': admin['_id']},
+            {
+                '$set': {
+                    'username': new_username,
+                    'password_hash': make_password(new_password),
+                    'session_version': new_session_version,
+                }
+            },
+        )
+
+        # Immediately disconnect/redirect any open admin WebSocket tabs without touching players
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    f"chat_{str(admin['_id'])}",
+                    {'type': 'force_logout'},
+                )
+        except Exception:
+            pass
+
+        request.session.flush()
+        messages.success(request, 'Admin password updated. All admin devices have been logged out — please log in again.')
+        return redirect('login')
+
+    return render(request, 'core/change_password.html', {'current_username': current_username})
 
 
 # ─── Web Push & Service Worker Views ───────────────────────
