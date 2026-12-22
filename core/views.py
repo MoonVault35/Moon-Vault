@@ -1,6 +1,5 @@
 import os
 import json
-import secrets
 from datetime import datetime
 from bson import ObjectId
 from django.shortcuts import render, redirect
@@ -1362,71 +1361,9 @@ def announcement_delete(request, announcement_id):
 
 # ─── Change Password (Disabled) ────────────────────────────
 
-@admin_required
+@login_required_custom
 def change_password(request):
-    """Admin-only view to update admin login credentials and log out all admin devices."""
-    db = get_db()
-    admin = db.admin.find_one()
-    if not admin:
-        messages.error(request, 'Admin account not found.')
-        return redirect('home')
-
-    current_username = admin.get('username', '')
-
-    if request.method == 'POST':
-        current_password = request.POST.get('current_password', '')
-        new_username = request.POST.get('username', '').strip()
-        new_password = request.POST.get('new_password', '')
-        confirm_password = request.POST.get('confirm_password', '')
-
-        if not current_password or not check_password(current_password, admin.get('password_hash', '')):
-            messages.error(request, 'Current password is incorrect.')
-            return render(request, 'core/change_password.html', {'current_username': new_username or current_username})
-
-        if len(new_username) < 3:
-            messages.error(request, 'Admin username must be at least 3 characters.')
-            return render(request, 'core/change_password.html', {'current_username': new_username})
-
-        if not new_password:
-            messages.error(request, 'Please enter a new password.')
-            return render(request, 'core/change_password.html', {'current_username': new_username})
-
-        if len(new_password) < 6:
-            messages.error(request, 'New password must be at least 6 characters.')
-            return render(request, 'core/change_password.html', {'current_username': new_username})
-
-        if new_password != confirm_password:
-            messages.error(request, 'New password and confirmation do not match.')
-            return render(request, 'core/change_password.html', {'current_username': new_username})
-
-        new_session_version = secrets.token_hex(8)
-        db.admin.update_one(
-            {'_id': admin['_id']},
-            {
-                '$set': {
-                    'username': new_username,
-                    'password_hash': make_password(new_password),
-                    'session_version': new_session_version,
-                }
-            },
-        )
-
-        # Immediately disconnect/redirect any open admin WebSocket tabs without touching players
-        try:
-            channel_layer = get_channel_layer()
-            if channel_layer:
-                async_to_sync(channel_layer.group_send)(
-                    f"chat_{str(admin['_id'])}",
-                    {'type': 'force_logout'},
-                )
-        except Exception:
-            pass
-
-        request.session.flush()
-        messages.success(request, 'Admin password updated. All admin devices have been logged out — please log in again.')
-        return redirect('login')
-
-    return render(request, 'core/change_password.html', {'current_username': current_username})
+    return redirect('home')
 
 
 # ─── Web Push & Service Worker Views ───────────────────────
